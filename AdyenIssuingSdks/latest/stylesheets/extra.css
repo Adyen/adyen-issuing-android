@@ -295,56 +295,54 @@
     background-color: #7e7e7e;
 }
 
+/* -----------------------------------------------------------------------------
+ * Card Reveal Sessions API sidebar badges
+ * --------------------------------------------------------------------------- */
 
+/* Shared badge glyph styling for Card Reveal Sessions symbols */
+.md-nav__link[href*="/-card-session/"]::before,
+.md-nav__link[href*="/-card-session-environment/"]::before,
+.md-nav__link[href*="/-reveal-card-details-result/"]::before,
+.md-nav__link[href*="/-reveal-pin-result/"]::before,
+.md-nav__link[href*="/-change-pin-result/"]::before,
+.md-nav__link[href*="/-card-session-create-result/"]::before {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1.15em;
+    height: 1.15em;
+    margin-right: 0.45em;
+    font-family: var(--md-code-font);
+    font-size: 0.7em;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    border-radius: 3px;
+    text-transform: none;
+    letter-spacing: 0;
+}
 
+/* Interfaces — purple "P" */
+.md-nav__link[href*="/-card-session/"]::before {
+    content: "P";
+    background-color: #9a54e0;
+}
 
+/* Sealed Interfaces — orange "E" */
+.md-nav__link[href*="/-card-session-environment/"]::before,
+.md-nav__link[href*="/-reveal-card-details-result/"]::before,
+.md-nav__link[href*="/-reveal-pin-result/"]::before,
+.md-nav__link[href*="/-change-pin-result/"]::before {
+    content: "E";
+    background-color: #e37d2a;
+}
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/* Sealed Classes — orange "E" */
+.md-nav__link[href*="/-card-session-create-result/"]::before {
+    content: "E";
+    background-color: #e37d2a;
+}
 
 /* -----------------------------------------------------------------------------
  * DocC-style title hero panel
