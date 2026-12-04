@@ -1,0 +1,195 @@
+package com.adyen.issuing.exampleapp.cardreveal.sdk
+
+import com.adyen.issuing.card.reveal.ExperimentalCardRevealApi
+import com.adyen.issuing.card.reveal.cardreveal.CardReveal
+import com.adyen.issuing.card.reveal.cardreveal.data.CardDetails
+import com.adyen.issuing.card.reveal.cardreveal.data.CardDetailsResult
+import com.adyen.issuing.card.reveal.data.EncryptedKeyResult
+import com.adyen.issuing.card.reveal.pinchange.PinChange
+import com.adyen.issuing.card.reveal.pinchange.data.EncryptPinResult
+import com.adyen.issuing.card.reveal.pinreveal.PinReveal
+import com.adyen.issuing.card.reveal.pinreveal.data.PinResult
+import com.adyen.issuing.exampleapp.cardreveal.model.RevealResult
+import com.adyen.issuing.exampleapp.cardreveal.sdk.backend.FakeSdkBackend
+import com.adyen.issuing.exampleapp.cardreveal.sdk.backend.SdkBackend
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkAll
+import io.mockk.verify
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCardRevealApi::class)
+class CardRevealSdkRepositoryTest {
+    private val backend = mockk<SdkBackend>()
+    private val cardReveal = mockk<CardReveal>(relaxed = true)
+    private val pinReveal = mockk<PinReveal>(relaxed = true)
+    private val pinChange = mockk<PinChange>()
+    private val repository = CardRevealSdkRepository(backend)
+
+    @Before
+    fun setUp() {
+        mockkObject(CardReveal.Companion, PinReveal.Companion, PinChange.Companion)
+        every { CardReveal.create() } returns cardReveal
+        every { PinReveal.create() } returns pinReveal
+        every { PinChange.create() } returns pinChange
+        coEvery { backend.fetchPublicKey(any()) } returns "encoded-jwk"
+        every { cardReveal.generateEncryptedKey(any()) } returns EncryptedKeyResult.Success("card-key")
+        every { pinReveal.generateEncryptedKey(any()) } returns EncryptedKeyResult.Success("pin-key")
+    }
+
+    @After
+    fun tearDown() = unmockkAll()
+
+    @Test
+    fun `card reveal uses matching key and ciphertext then closes SDK and original result`() = runTest {
+        coEvery { backend.revealCardDetails("PI-example", "card-key") } returns "ciphertext"
+        val details = CardDetails("123".toCharArray(), "12345678".toCharArray(), CardDetails.Expiration("03", "2030"))
+        every { cardReveal.decryptCardDetails("ciphertext") } returns CardDetailsResult.Success(details)
+        val result = repository.revealCardDetails("PI-example") as RevealResult.CardDetails
+        coVerify { backend.fetchPublicKey("panReveal") }
+        verify { cardReveal.generateEncryptedKey("encoded-jwk".encodeToByteArray()) }
+        verify(exactly = 1) { cardReveal.close() }
+        assertArrayEquals(CharArray(8), details.pan)
+        assertArrayEquals(CharArray(3), details.cvc)
+        assertArrayEquals("12345678".toCharArray(), result.pan)
+        result.close()
+    }
+
+    @Test
+    fun `PIN reveal uses encrypted block and token and wipes original PIN`() = runTest {
+        coEvery { backend.revealPin("PI-example", "pin-key") } returns SdkBackend.EncryptedPin("block", "token")
+        val pin = PinResult.Success("1234".toCharArray())
+        every { pinReveal.getPin("block", "token") } returns pin
+        val result = repository.revealPin("PI-example") as RevealResult.Pin
+        coVerify { backend.fetchPublicKey("pinReveal") }
+        verify(exactly = 1) { pinReveal.close() }
+        assertArrayEquals(CharArray(4), pin.pin)
+        assertArrayEquals("1234".toCharArray(), result.pin)
+        result.close()
+    }
+
+    @Test
+    fun `PIN encryption alone is not completion and all backend statuses map explicitly`() = runTest {
+        every { pinChange.encryptPin(any(), any()) } returns EncryptPinResult.Success("block", "key", "token")
+        val expected = mapOf(
+            true to RevealResult.PinChanged,
+            false to RevealResult.Error("PIN change not completed. Check its status with your backend.")
+        )
+        expected.forEach { (status, result) ->
+            coEvery { backend.changePin("PI-example", "block", "key", "token") } returns status
+            val pin = "1234".toCharArray()
+            assertEquals(result, repository.changePin("PI-example", pin))
+            assertArrayEquals(CharArray(4), pin)
+        }
+        coVerify(exactly = 2) { backend.fetchPublicKey("pinChange") }
+    }
+
+    @Test
+    fun `crypto failure does not call backend submission`() = runTest {
+        every { pinChange.encryptPin(any(), any()) } returns EncryptPinResult.Failure.UnallowedPin()
+        val pin = "1234".toCharArray()
+        assertTrue(repository.changePin("PI-example", pin) is RevealResult.Error)
+        assertArrayEquals(CharArray(4), pin)
+        coVerify(exactly = 0) { backend.changePin(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `lost PIN submission response advises checking status without resubmitting`() = runTest {
+        every { pinChange.encryptPin(any(), any()) } returns EncryptPinResult.Success("block", "key", "token")
+        coEvery { backend.changePin(any(), any(), any(), any()) } throws IllegalStateException("private response")
+        val pin = "1234".toCharArray()
+
+        assertEquals(
+            RevealResult.Error("PIN change outcome is unknown. Check its status with your backend before retrying."),
+            repository.changePin("PI-example", pin)
+        )
+        assertArrayEquals(CharArray(4), pin)
+        coVerify(exactly = 1) { backend.changePin("PI-example", "block", "key", "token") }
+    }
+
+    @Test
+    fun `backend timeout after PIN submission reports an unknown outcome`() = runTest {
+        every { pinChange.encryptPin(any(), any()) } returns EncryptPinResult.Success("block", "key", "token")
+        coEvery { backend.changePin(any(), any(), any(), any()) } coAnswers {
+            withTimeout(1.milliseconds) {
+                delay(2.milliseconds)
+                true
+            }
+        }
+        val pin = "1234".toCharArray()
+
+        assertEquals(
+            RevealResult.Error("PIN change outcome is unknown. Check its status with your backend before retrying."),
+            repository.changePin("PI-example", pin)
+        )
+        assertArrayEquals(CharArray(4), pin)
+        coVerify(exactly = 1) { backend.changePin("PI-example", "block", "key", "token") }
+    }
+
+    @Test
+    fun `caller cancellation during PIN submission propagates and wipes input`() = runTest {
+        every { pinChange.encryptPin(any(), any()) } returns EncryptPinResult.Success("block", "key", "token")
+        val submitted = CompletableDeferred<Unit>()
+        coEvery { backend.changePin(any(), any(), any(), any()) } coAnswers {
+            submitted.complete(Unit)
+            awaitCancellation()
+        }
+        val pin = "1234".toCharArray()
+        var result: RevealResult? = null
+
+        val request = launch { result = repository.changePin("PI-example", pin) }
+        submitted.await()
+        request.cancelAndJoin()
+
+        assertTrue(request.isCancelled)
+        assertNull(result)
+        assertArrayEquals(CharArray(4), pin)
+        coVerify(exactly = 1) { backend.changePin(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `placeholder backend fails clearly and wipes input before key retrieval failure`() = runTest {
+        val pin = "1234".toCharArray()
+        try {
+            CardRevealSdkRepository(FakeSdkBackend()).changePin("PI-example", pin)
+            throw AssertionError("The fake must never simulate success")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message.orEmpty().contains("Configure an authenticated"))
+        }
+        assertArrayEquals(CharArray(4), pin)
+    }
+
+    @Test
+    fun `backend failure closes reveal instances`() = runTest {
+        coEvery { backend.fetchPublicKey(any()) } throws IllegalStateException("offline")
+        try {
+            repository.revealCardDetails("PI-example")
+        } catch (_: IllegalStateException) {
+            // UI maps exceptions to neutral guidance.
+        }
+        try {
+            repository.revealPin("PI-example")
+        } catch (_: IllegalStateException) {
+            // UI maps exceptions to neutral guidance.
+        }
+        verify(exactly = 1) { cardReveal.close() }
+        verify(exactly = 1) { pinReveal.close() }
+    }
+}

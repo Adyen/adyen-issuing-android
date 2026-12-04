@@ -23,7 +23,11 @@ The Adyen Issuing SDKs handle sensitive data and functionality. To ensure your i
 
 ### 1. Require User Authentication
 
-Ask the user to confirm their identity before sensitive operations such as adding a card to Google Wallet. For device biometrics or PIN, pattern, or password authentication, you can use [`BiometricPrompt`](https://developer.android.com/identity/sign-in/biometric-auth) from AndroidX Biometric, as shown below, or an equivalent flow provided by another authentication library.
+Ask the user to confirm their identity before sensitive operations such as adding a card to Google Wallet.
+
+Do the same before revealing card details or a PIN, and before changing a PIN.
+
+For device biometrics or PIN, pattern, or password authentication, you can use [`BiometricPrompt`](https://developer.android.com/identity/sign-in/biometric-auth) from AndroidX Biometric, as shown below, or an equivalent flow provided by another authentication library.
 
 The example below creates the prompt when authentication starts, which keeps it short. A prompt delivers its result to the Activity that created it. If the Activity can be recreated while the prompt is showing, for example after rotation, create the `BiometricPrompt` in `onCreate()` and call only `authenticate()` from your action. Otherwise, the replacement Activity does not receive the result.
 
@@ -193,6 +197,19 @@ For Android 12 and higher, exclude the same files from both cloud backup and dev
 
 Avoid passing sensitive values (tokens and keys) as `String` objects where possible, as strings are immutable and cannot be zeroed out after use. Prefer `CharArray` or `ByteArray` so you can explicitly clear them when done.
 
+Closing a reveal result clears only its original arrays. If a UI API requires `String`, minimise conversions and remember that these copies cannot be explicitly wiped. Clear sensitive UI state when the screen is hidden, dismissed, or backgrounded. Do not put PAN, CVC, or PIN values in `rememberSaveable`, `SavedStateHandle`, bundles, analytics, logs, or crash reports. Clearing the UI drops references; it does not guarantee immediate erasure from memory.
+
+```kotlin
+fun handlePin(pin: CharArray) {
+    try {
+        // use pin
+    } finally {
+        pin.fill('\u0000') // zero out immediately after use
+    }
+}
+```
+
+This pattern applies to arrays your code owns. Some SDK calls take ownership of the array you pass and zero it before returning, such as `CardSession.changePin` and `PinChange.encryptPin`. Do not read or reuse the array after passing it to one of these calls.
 
 Never log sensitive values, even in debug builds:
 
@@ -234,8 +251,11 @@ For extra protection against man-in-the-middle attacks on your own backend, cons
 
 ### 7. Respond to Tamper Signals
 
-The Adyen Issuing SDKs perform Runtime Application Self-Protection (RASP) checks at sensitive call sites (see the [Environment Constraints](README.md#environment-constraints) section of the main README). In the Card Provisioning Sessions SDK, when a threat is detected (root, hooking, memory scanning, emulator, virtual environment, compromised hardware, or a debugger attached to a release build), the SDK stops performing sensitive work and returns a `TamperError` result to your code.
+The Card Provisioning Sessions SDK and the Card Reveal Sessions SDK perform Runtime Application Self-Protection (RASP) checks at sensitive call sites (see [Card Provisioning: Development & testing](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/#development-testing)). In both Sessions SDKs, root, hooking, memory scanning, emulator, virtual environment, and compromised hardware detections always stop sensitive work and return a `TamperError` result. The lower-level Card Provisioning (Offline) SDK and Card Reveal SDK do not perform these RASP checks.
 
+Debugger detection is recorded process-wide, then evaluated at each guarded operation for the specific session instance. It is tolerated only when the host app's `ApplicationInfo.FLAG_DEBUGGABLE` flag is set and the instance's effective API host is an allow-listed Adyen pre-production host. A Live host, any other host (including local mock servers), an unavailable context, or unreadable app flags fail closed with `TamperError`; only exact allow-listed endpoints are accepted. Debugger detection also reports a debuggable host app when no debugger is attached, so any debuggable build targeting Live returns `TamperError`. Use Test when attaching a debugger during sessions integration. A debugger attached to a non-debuggable app (for example on a userdebug or rooted device) returns `TamperError` in every environment. Signing a non-debuggable build with the Android debug certificate does not by itself trigger debugger detection: the certificate alone does not let a debugger attach to a non-debuggable app on a production device, and a repackaged app either carries the attacker's own signing key or must be made debuggable, which is blocked on Live.
+
+The Card Reveal Sessions SDK applies the same checks and returns `TamperError` results for its sensitive operations, including reveal of PAN/PIN and PIN changes. See [Card Reveal: Development & testing](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/card-reveal/#development-testing).
 
 The client-side SDK intentionally does not wipe keys or cached state on tamper detection:
 
@@ -262,6 +282,7 @@ when (val result = provisioningSession.provisioningState(paymentInstrumentId)) {
 
 The same pattern applies to `ProvisionResult.Failure.TamperError` returned from `provisionCard`.
 
+For Card Reveal Sessions operations, handle `RevealCardDetailsResult.Failure.TamperError`, `RevealPinResult.Failure.TamperError`, and `ChangePinResult.Failure.TamperError` in the same way.
 
 Do not surface the specific tamper reason to the user — a neutral error message avoids giving attackers feedback on which check triggered.
 

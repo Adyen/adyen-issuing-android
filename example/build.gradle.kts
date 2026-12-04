@@ -15,7 +15,7 @@ plugins {
 }
 
 android {
-    namespace = "com.adyen.issuing.mobile.provisioning.exampleapp"
+    namespace = "com.adyen.issuing.exampleapp"
     compileSdk = 36
 
     buildToolsVersion = "36.0.0"
@@ -48,6 +48,8 @@ android {
     kotlin {
         compilerOptions {
             jvmTarget = JvmTarget.JVM_17
+            // This example intentionally uses both experimental Card Reveal SDKs.
+            optIn.add("com.adyen.issuing.card.reveal.ExperimentalCardRevealApi")
         }
     }
     buildFeatures {
@@ -66,6 +68,8 @@ android {
 dependencies {
     implementation(libs.adyen.provisioning.sdk)
     implementation(libs.adyen.provisioning.sessions)
+    implementation(libs.adyen.card.reveal)
+    implementation(libs.adyen.card.reveal.sessions)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

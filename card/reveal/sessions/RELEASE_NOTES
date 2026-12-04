@@ -1,0 +1,12 @@
+Initial public release. The SDK is experimental; its API and behavior may change in future releases.
+
+## Features
+* Public APIs are marked with warning-level `ExperimentalCardRevealApi`. Kotlin callers can acknowledge usage with `@OptIn(ExperimentalCardRevealApi::class)` or `@file:OptIn(ExperimentalCardRevealApi::class)`.
+* A session-based `CardSession` API for revealing card details (PAN, CVC, and expiry date), revealing a PIN, and changing a PIN.
+* Session setup through `CardSessionConfiguration`, with DER-encoded application certificate bytes, allowed payment instrument IDs, and a Live or Test environment.
+* A `SessionTokenProvider` callback returning an opaque `SessionToken`. Each request validates the token's expiry, payment instrument scope, and required operation role. Tokens may include additional roles; integrations can request only the roles they need.
+* Typed creation and operation results, including token retrieval, session establishment, operation, HTTP, and tamper failures. Backend-related failures expose an optional `traceId` for support correlation.
+* Closeable success results with `CharArray` values for PAN, CVC, and PIN. PIN-change input arrays are cleared before the operation returns.
+* Runtime Application Self-Protection (RASP) guards for all three operations. Debugger-assisted integration requires a debuggable host app targeting Test; debuggable apps targeting Live are blocked.
+
+See [Getting Started](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/1.0.0/card-reveal/card-reveal-sessions/essentials/getting-started/) for integration examples.

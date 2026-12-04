@@ -9,6 +9,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
+        android:name="com.adyen.issuing.exampleapp.ExampleApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -18,7 +19,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ExampleApp">
         <activity
-            android:name="com.adyen.issuing.mobile.provisioning.exampleapp.MainActivity"
+            android:name="com.adyen.issuing.exampleapp.MainActivity"
             android:exported="true"
             android:theme="@style/Theme.ExampleApp">
             <intent-filter>

@@ -22,7 +22,6 @@ From release `0.6.0` the published `provisioning-sdk` artifact bundles `com.goog
 - `minSdk` 26, `compileSdk` 36+.
 - Adyen Configuration API credential with the **Bank Issuing PaymentInstrument Network Token Activation Data** role (used by your backend for the `networkTokenActivationData` calls).
 - App ID allowlisted by Google for Push Provisioning API.
-- The SDK entry point `CardProvisioning` is annotated `@AdyenExperimentalApi` — add `@OptIn(AdyenExperimentalApi::class)` at your call sites.
 
 ## Integration flow (4 steps)
 
@@ -87,7 +86,6 @@ Then call `provision()`:
 ```kotlin
 val result = cardProvisioning.provision(
     cardDisplayName = "Adyen Business Card",
-    cardAddress = CardAddress(),   // empty = Google prompts for address
     opcProvider = opcProvider,
 )
 when (result) {
@@ -111,9 +109,9 @@ when (result) {
 
 ## CardAddress fields
 
-All fields are optional (`String?`, default `null`). Pass an empty `CardAddress()` to let Google Wallet prompt the user.
+Omit the address argument or pass `null` to send no address to Google Wallet. If you have verified cardholder information, supply `CardAddress` with only the fields you know. All fields are optional: `cardholderName`, `addressLine1`, `addressLine2`, `locality`, `administrativeArea`, `countryCode` (ISO 3166), `postalCode`, and `phoneNumber`. A complete valid address and phone number can avoid manual entry; Google Wallet may prompt for missing or invalid information. Never use the card label as `cardholderName`. The model masks personal data in `toString()`, but its properties remain readable, so do not log them.
 
-- `addressLine1`, `addressLine2`, `locality`, `administrativeArea`, `countryCode` (ISO 3166), `postalCode`, `phoneNumber`
+- `cardholderName`, `addressLine1`, `addressLine2`, `locality`, `administrativeArea`, `countryCode` (ISO 3166), `postalCode`, `phoneNumber`
 
 ## ProvisionResult.Failure variants
 

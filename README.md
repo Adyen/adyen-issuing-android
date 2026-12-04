@@ -13,8 +13,8 @@ The repository contains the following SDKs:
 
 - [Card Provisioning (Offline)][readme.provisioning.sdk]
 - [Card Provisioning Sessions][readme.provisioning.sessions]
-
-
+- [Adyen Card Reveal Sessions SDK][readme.card.reveal.sessions]
+- [Adyen Card Reveal SDK][readme.card.reveal.sdk]
 
 For integration guides, the Kotlin API reference, the migration guide, and a walkthrough of the example app, see the **[Adyen Issuing Android documentation site][docsite]**.
 
@@ -24,7 +24,7 @@ The repository also contains an [example app][readme.example.app] which demonstr
 
 To ensure a high level of security for the sensitive operations performed by the Adyen Issuing SDKs, several runtime environment constraints are enforced. When integrating and testing the Adyen Issuing SDKs, please note that the following conditions will trigger defensive actions by the SDKs:
 
-- **Debugging**: A debugger is attached to a release build of the client application. Debug builds tolerate an attached debugger to support integration and development.
+- **Debugging (Sessions SDKs)**: Debugger detection is tolerated only when the host app is marked `FLAG_DEBUGGABLE` and that session instance targets an allow-listed pre-production API host. The guard returns the existing `TamperError` if the session targets Live or an unknown/custom host (including a `SessionEnvironment.Debug(host)` endpoint that does not exactly match an allow-listed host), or if the app context or debuggability flags are unavailable, even in a debug build. Debugger detection covers a debuggable host app even with no debugger attached, so any debuggable build targeting Live returns `TamperError`; use Test for debugger-assisted sessions testing. A debugger attached to a non-debuggable app (for example on a userdebug or rooted device) returns `TamperError` in every environment. Signing a non-debuggable build with the Android debug certificate does not by itself trigger debugger detection. Other RASP detections are never tolerated.
 - **Emulators & Virtual Environments**: The application is running on an emulator or within a virtual environment (a physical Android device is required for development and testing).
 - **Rooted Devices**: The device has been rooted.
 - **Hooking Frameworks**: A hooking or instrumentation framework is present.
@@ -56,8 +56,8 @@ The example app is available under the MIT license. For more information see the
 [shield.license.link]: LICENSE
 [readme.provisioning.sdk]: https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/provisioning-sdk/
 [readme.provisioning.sessions]: https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/provisioning-sessions/
-
-
+[readme.card.reveal.sessions]: https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/card-reveal/card-reveal-sessions/
+[readme.card.reveal.sdk]: https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/card-reveal/card-reveal-sdk/
 [readme.example.app]: example/PUBLIC_README.md
 [license.example.app]: example/LICENSE
 [docsite]: https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/

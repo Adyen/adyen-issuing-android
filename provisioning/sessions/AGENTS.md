@@ -32,7 +32,6 @@ The SDK resolves `provisioning-sdk` transitively, and from release `0.6.0` the p
 - **Application certificate** — a `.cer` file provided by Adyen, specific to your `applicationId` (embed it in `res/raw/`), supplied to the SDK as DER-encoded bytes (`ByteArray`) via `ProvisioningSessionConfiguration`. The SDK parses it internally using BouncyCastle; bytes that cannot be parsed yield `ProvisioningSessionCreateResult.Failure.ApplicationCertificateError`.
 - **App ID allowlisted by Google** for the Push Provisioning API.
 - **Adyen API credential** with the **Network Token: Create** role.
-- **Experimental opt-in** — the public API is annotated `@AdyenExperimentalApi`; add `@OptIn(AdyenExperimentalApi::class)` at your call sites.
 
 ## Public API entry points
 
@@ -68,7 +67,7 @@ ProvisioningSessionConfiguration(
 On success, the `ProvisioningSession` exposes two suspend functions:
 
 - `provisioningState(paymentInstrumentId: String)` → `ProvisioningState` — reports whether the card can be added to `Google Wallet`, is already there, or cannot be added
-- `provisionCard(paymentInstrumentId: String, cardDisplayName: String, cardAddress: CardAddress)` → `ProvisionResult` — drives Google's native "Add to Wallet" flow
+- `provisionCard(paymentInstrumentId: String, cardDisplayName: String, cardholderAddress: CardholderAddress? = null)` → `ProvisionResult` — drives Google's native "Add to Wallet" flow
 
 ## `tokenProvider` contract
 
@@ -141,11 +140,13 @@ Returned by `provisionCard(...)`:
 
 `CouldNotEstablishSession`, `ActivationDataUnavailable`, and `HttpError` carry a `traceId` field: the trace-id segment extracted from the W3C `traceparent` response header of the failed Adyen backend call (e.g. `4bf92f3577b34da6a3ce929d0e0e4736` from `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`). Forward it to Adyen support or your own telemetry so the failure can be correlated with Adyen backend logs. It is `null` when the response carried no valid header (for example an edge-proxy error that never reached the app tier); a malformed header is reported as `null` rather than forwarded as garbage. `HttpError` is a sealed class with three variants: `Authentication` covers HTTP 401 and 403, `Validation` covers 422, and `Server` covers 500 plus any other unexpected non-2xx status. `Authentication` and `Validation` carry an optional decrypted error `message`, or `null` when the encrypted body is unavailable or cannot be decrypted. `Server` derives its `message` from fixed guidance text — "Contact Adyen Support" for HTTP 500, "Contact Adyen Support unexpected response code: {httpCode}" otherwise — and does not expose the HTTP code. `SessionTokenRetrievalFailed`, `PaymentInstrumentNotAllowed`, and `TamperError` deliberately do not carry a `traceId` — token retrieval is client-side and there is no backend response to correlate against.
 
-## `CardAddress` fields
+## `CardholderAddress` fields
 
-`CardAddress` comes from `com.adyen.issuing.mobile.provisioning.client.data` and is shared unchanged with `provisioning-sdk`. All fields are optional (`String?`, default `null`). Pass an empty `CardAddress()` to let Google Wallet prompt the user.
+`CardholderAddress` belongs to `com.adyen.issuing.mobile.provisioning.sessions`.
 
-- `addressLine1`, `addressLine2`, `locality`, `administrativeArea`, `countryCode` (ISO 3166), `postalCode`, `phoneNumber`
+Omit the address argument or pass `null` to send no address to Google Wallet. If you have verified cardholder information, supply `CardholderAddress` with only the fields you know. All fields are optional: `cardholderName`, `addressLine1`, `addressLine2`, `locality`, `administrativeArea`, `countryCode` (ISO 3166), `postalCode`, and `phoneNumber`. A complete valid address and phone number can avoid manual entry; Google Wallet may prompt for missing or invalid information. Never use the card label as `cardholderName`. The model masks personal data in `toString()`, but its properties remain readable, so do not log them.
+
+- `cardholderName`, `addressLine1`, `addressLine2`, `locality`, `administrativeArea`, `countryCode` (ISO 3166), `postalCode`, `phoneNumber`
 
 ## Responding to `TamperError`
 
@@ -194,14 +195,16 @@ The two `networkTokenActivationData` endpoints are replaced by a single session-
 
 ### 4. Update imports
 
-All result types move to a new package. `CardAddress` is shared and unchanged.
+All result types move to a new package. Replace `CardAddress` with the Sessions-owned `CardholderAddress`, or omit the argument if no address is available.
 
 ```diff
 - import com.adyen.issuing.mobile.provisioning.client.CardProvisioning
 - import com.adyen.issuing.mobile.provisioning.client.results.CardProvisioningCreateResult
 - import com.adyen.issuing.mobile.provisioning.client.results.CanProvisionResult
 - import com.adyen.issuing.mobile.provisioning.client.results.ProvisionResult
+- import com.adyen.issuing.mobile.provisioning.client.data.CardAddress
 - import com.adyen.issuing.mobile.provisioning.client.data.OpcProvider
++ import com.adyen.issuing.mobile.provisioning.sessions.CardholderAddress
 + import com.adyen.issuing.mobile.provisioning.sessions.ProvisioningSession
 + import com.adyen.issuing.mobile.provisioning.sessions.ProvisioningSessionConfiguration
 + import com.adyen.issuing.mobile.provisioning.sessions.SessionEnvironment
@@ -275,7 +278,6 @@ New — no `OpcProvider`; the session handles backend communication internally:
 val result = session.provisionCard(
     paymentInstrumentId = paymentInstrumentId,
     cardDisplayName = "Adyen Business Card",
-    cardAddress = CardAddress(),
 )
 ```
 
@@ -292,7 +294,6 @@ Remove the `OpcProvider` implementation and its backend call, `sdkInput`/`sdkOut
 Self-contained example showing session creation, token provider, state check, provisioning, and error handling:
 
 ```kotlin
-@OptIn(AdyenExperimentalApi::class)
 suspend fun addToWallet(
     context: Context,
     appCertificateBytes: ByteArray,
@@ -346,8 +347,7 @@ suspend fun addToWallet(
     when (val result = session.provisionCard(
         paymentInstrumentId = paymentInstrumentId,
         cardDisplayName = "Adyen Business Card",
-        cardAddress = CardAddress()
-    )) {
+        )) {
         is ProvisionResult.Success -> showSuccess(result.tokenId)
         is ProvisionResult.Failure.TamperError -> {
             backend.invalidateSession()
