@@ -3997,8 +3997,7 @@
     Note over APP: Show the card as added</code></pre>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Link to this section">&para;</a></h2>
 <ul>
-<li>An integration with version <strong>1.1.0 or later</strong> of the <a href="../provisioning-sessions/essentials/getting-started/">Card Provisioning Sessions SDK</a> or the <a href="../provisioning-sdk/essentials/getting-started/">Card Provisioning (Offline) SDK</a> that can already add cards from inside your app. Earlier versions do not have the <code>isBounceProvisioned</code> overload.</li>
-<li><a href="../google-push-provisioning-access/">Google Push Provisioning API access</a> for your app.</li>
+<li>An integration with version <strong>1.1.0 or later</strong> of the <a href="../provisioning-sessions/essentials/getting-started/">Card Provisioning Sessions SDK</a> or the <a href="../provisioning-sdk/essentials/getting-started/">Card Provisioning (Offline) SDK</a> that can already add cards from inside your app. This means your app is already <a href="../google-push-provisioning-access/#get-your-app-allowlisted-by-google">allowlisted for the Push Provisioning API</a>. Earlier versions do not have the <code>isBounceProvisioned</code> overload.</li>
 <li><a href="../google-push-provisioning-access/#get-your-app-allowlisted-for-bounce-provisioning">Bounce provisioning allowlisting</a> for your app's package name(s) and Google Pay Merchant ID. Request it after your Push Provisioning API allowlisting is in place. It does not need signing certificate fingerprints. Until Google approves this request, your app will not appear as an option in Google Wallet, even with the intent filter below in place.</li>
 <li>For Google's own requirements, see Google's <a href="https://developers.google.com/pay/issuers/apis/push-provisioning/android/bounce_provisioning">bounce provisioning guide</a>. You need an authorized Google account to view it.</li>
 </ul>
