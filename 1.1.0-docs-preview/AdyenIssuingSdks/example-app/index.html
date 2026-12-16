@@ -3642,6 +3642,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Where to start">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reuse-the-state-holders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reuse the state holders
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3891,6 +3908,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Where to start">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reuse-the-state-holders" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reuse the state holders
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4069,9 +4103,10 @@
 <li><strong>Card Provisioning</strong> adds a card to Google Wallet.</li>
 <li><strong>Card Reveal</strong> shows the card details and PIN, and changes the PIN.</li>
 </ul>
-<p>Each feature has a Sessions integration and a direct SDK integration. The segmented
-buttons switch both features between them. Sessions is selected by default and is
-recommended for new integrations.</p>
+<p>Start with <strong>Sessions</strong>, selected by default and recommended for new integrations.
+The segmented buttons switch both features between Sessions and the direct SDK for
+comparison. A production app normally uses one integration; you do not need to copy
+the selector or both repository implementations.</p>
 <table>
 <thead>
 <tr>
@@ -4103,12 +4138,10 @@ your app.</p>
 <p>The example is illustrative, not a prescribed production architecture. Structure the
 backend calls, state handling and screens to fit your app.</p>
 <h2 id="where-to-start">Where to start<a class="headerlink" href="#where-to-start" title="Link to this section">&para;</a></h2>
-<p><code>AppContainer</code> holds everything you replace when adapting the example:</p>
+<p>For a new Sessions integration, start with <code>AppContainer</code>:</p>
 <ul>
 <li><code>sessionsBackend</code>: one <code>FakeSessionsBackend</code>, shared by provisioning and Card Reveal
   Sessions.</li>
-<li><code>sdkBackend</code>: the provisioning direct SDK fake.</li>
-<li><code>cardRevealSdkBackend</code>: the Card Reveal direct SDK fake.</li>
 <li><code>paymentInstrumentId</code>: the signed-in user's card. Your backend must authorize access to
   it; an ID sent by the app is not proof of ownership.</li>
 <li><code>applicationCertificateBytes</code>: the certificate Adyen issues for your app's
@@ -4117,6 +4150,118 @@ backend calls, state handling and screens to fit your app.</p>
 </ul>
 <p>The fakes deliberately fail instead of simulating success. Keep your Adyen API key on
 your backend, never in the app.</p>
+<p>Then follow <code>provisioning/sessions/ProvisioningSessionsRepository.kt</code> and
+<code>cardreveal/sessions/CardRevealSessionsRepository.kt</code> for the SDK calls.
+<code>MainViewModelFactory</code> wires the repositories into the screen. It creates both
+variants only to support the comparison switch.</p>
+<p>If you are using the direct SDK instead, replace <code>AppContainer.sdkBackend</code> and
+<code>AppContainer.cardRevealSdkBackend</code> and follow the corresponding <code>sdk</code> repositories.
+The direct-SDK sections below describe their additional backend exchanges.</p>
+<h3 id="reuse-the-state-holders">Reuse the state holders<a class="headerlink" href="#reuse-the-state-holders" title="Link to this section">&para;</a></h3>
+<p>A <em>state holder</em> is a plain Kotlin class that owns one feature's UI state and logic.
+The screen's ViewModel creates it and keeps it across rotation, so the ViewModel
+stays small. See Android's
+<a href="https://developer.android.com/topic/architecture/ui-layer/stateholders">state holders guidance</a>.</p>
+<p>The example has two. <code>ProvisioningStateHolder</code> owns eligibility checks and
+provisioning. <code>CardRevealStateHolder</code> owns reveal results and PIN entry.
+<code>MainViewModel</code> coordinates Wallet launches, integration switching, one operation at
+a time and session invalidation between them.</p>
+<pre class="mermaid"><code>---
+config:
+  flowchart:
+    subGraphTitleMargin:
+      top: 6
+      bottom: 30
+---
+flowchart TD
+    subgraph yours["&lt;b&gt;Replace with your app's own flows&lt;/b&gt;"]
+        A("&lt;b&gt;MainActivity&lt;/b&gt;&lt;br/&gt;&lt;small&gt;receives Wallet launches&lt;/small&gt;")
+        S("&lt;b&gt;MainScreen&lt;/b&gt;&lt;br/&gt;&lt;small&gt;Compose UI&lt;/small&gt;")
+        VM("&lt;b&gt;MainViewModel&lt;/b&gt;&lt;br/&gt;&lt;small&gt;Handles Wallet launches&lt;br/&gt;Runs one card action at a time&lt;br/&gt;Turns off both features if tampering is detected&lt;/small&gt;")
+    end
+    subgraph copy["&lt;div style='text-align:center'&gt;&lt;b&gt;You can copy and adapt&lt;br/&gt;these classes&lt;/b&gt;&lt;/div&gt;"]
+        PH("&lt;b&gt;ProvisioningStateHolder&lt;/b&gt;&lt;br/&gt;&lt;small&gt;eligibility and provisioning&lt;/small&gt;")
+        CH("&lt;b&gt;CardRevealStateHolder&lt;/b&gt;&lt;br/&gt;&lt;small&gt;revealed values and PIN entry&lt;/small&gt;")
+        PR("&lt;b&gt;ProvisioningRepository&lt;/b&gt;&lt;br/&gt;&lt;small&gt;Sessions or direct SDK&lt;/small&gt;")
+        CR("&lt;b&gt;CardRevealRepository&lt;/b&gt;&lt;br/&gt;&lt;small&gt;Sessions or direct SDK&lt;/small&gt;")
+    end
+    SDK(["&lt;b&gt;Adyen Issuing SDKs&lt;/b&gt;"])
+    BE(["&lt;b&gt;Your backend&lt;/b&gt;&lt;br/&gt;&lt;small&gt;fakes in this example&lt;/small&gt;"])
+
+    A --&gt; S --&gt; VM
+    VM --&gt; PH
+    VM --&gt; CH
+    PH --&gt; PR
+    CH --&gt; CR
+    PR --&gt; SDK
+    CR --&gt; SDK
+    PR --&gt; BE
+    CR --&gt; BE
+
+    classDef app stroke:#9aa3b2,stroke-width:1px
+    classDef holder stroke:#3f51b5,stroke-width:2.5px
+    classDef repo stroke:#7986cb,stroke-width:1.5px
+    classDef sdk fill:#3f51b533,stroke:#3f51b5,stroke-width:2px
+    classDef backend fill:#f9a8251f,stroke:#f9a825,stroke-width:1.5px
+    class A,S,VM app
+    class PH,CH holder
+    class PR,CR repo
+    class SDK sdk
+    class BE backend
+    style yours fill:#9aa3b214,stroke:#9aa3b2,stroke-width:1.5px
+    style copy fill:#3f51b51f,stroke:#3f51b5,stroke-width:2px
+    linkStyle default stroke:#8a94a6,stroke-width:1.5px</code></pre>
+<p>Arrows show which class calls which. Each holder publishes its state as a <code>StateFlow</code>
+that the screen observes through the ViewModel.</p>
+<p>You can copy and adapt <code>ui/provisioning/ProvisioningStateHolder.kt</code> and
+<code>ui/cardreveal/CardRevealStateHolder.kt</code> for your app. These are example app classes,
+not SDK APIs or ready-to-use components. Use either feature or both:</p>
+<ol>
+<li>Copy the holder you need, along with its repository interface and state/result
+   types, or replace them with your own. The Sessions repository examples show how
+   to connect the SDKs to your authenticated backend. Do not copy the fake backends.</li>
+<li>Keep the integration you use. Remove the runtime selector, unused repository
+   dependency and <code>IntegrationVariant</code> arguments. Do not pass the same repository
+   to both constructor parameters.</li>
+<li>Create each holder in the ViewModel for its screen. Pass <code>viewModelScope</code> and call
+   the holder's methods on the main thread. A holder belongs to one payment instrument
+   and one authenticated user, so create new state if either changes.</li>
+<li><code>MainViewModel</code> shows how to coordinate the features; you do not need to extend
+   it. Use your own authentication, navigation and card-selection flows. Route actions
+   through your ViewModel so provisioning and Card Reveal cannot run at the same time.
+   If either feature invalidates the session, block both features.</li>
+</ol>
+<p>Follow the <a href="#sensitive-data-and-lifecycle">sensitive-data and lifecycle rules</a>. Send
+Card Reveal resume/pause events to the holder, call <code>hide()</code> when leaving its screen,
+and clear sensitive state when its owner is destroyed. For provisioning, use the
+Activity that is currently resumed. Check eligibility only after it resumes. After
+tampering, follow the <a href="#tamper-handling">backend revocation and reauthentication steps</a>.
+Do not reset an invalidated holder to use it again.</p>
+<p><strong>If you support bounce provisioning:</strong> copying <code>ProvisioningStateHolder</code> is not
+enough to add the full Wallet launch flow. In this example, <code>MainActivity</code> and
+<code>MainViewModel</code> handle Wallet launches and save the flow metadata. The holder gets
+only the captured <code>isBounceProvisioned</code> value for the current attempt.</p>
+<ul>
+<li>Store the Wallet launch source separately from the one-time request to show the
+  card screen. Handle that request once without clearing the source. After recreation,
+  keep an unhandled request, but do not handle a consumed request again.</li>
+<li>Capture the source before each provisioning attempt starts. A later Wallet launch
+  must not change the flag used by an attempt already in progress.</li>
+<li>After process death, restore the flow metadata and check eligibility again. Then
+  wait for the cardholder to tap before starting provisioning. Do not start it
+  automatically.</li>
+<li>Keep the source so the cardholder can retry after cancellation or failure. The
+  example clears it on a normal launch. Also clear it if the cardholder leaves the
+  card flow, abandons sign-in or signs out.</li>
+<li>After success or an already-added result, keep the app open and show that the card
+  was added. Do not call <code>finish()</code> to return the cardholder to Wallet.</li>
+</ul>
+<p>See <a href="#google-wallet-bounce-provisioning">Google Wallet bounce provisioning</a> below
+and the <a href="https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/bounce-provisioning/">full bounce provisioning guide</a>
+for authentication, launch handling and result-handling requirements.</p>
+<p>Adapt the state-holder tests and <code>MainViewModelTest</code> for your repositories and
+lifecycle/navigation flows. These tests do not replace testing the SDK on a physical
+device.</p>
 <h2 id="card-provisioning">Card Provisioning<a class="headerlink" href="#card-provisioning" title="Link to this section">&para;</a></h2>
 <h3 id="card-provisioning-sessions">Card Provisioning Sessions<a class="headerlink" href="#card-provisioning-sessions" title="Link to this section">&para;</a></h3>
 <p><code>provisioning/sessions/ProvisioningSessionsRepository.kt</code> demonstrates:</p>
@@ -4128,7 +4273,7 @@ your backend, never in the app.</p>
    a returned token that fails local validation is not retried.</li>
 <li>Calling <code>provisioningState(paymentInstrumentId)</code> and handling <code>CanProvision</code>,
    <code>Provisioned</code> and <code>CannotProvision</code>.</li>
-<li>Calling <code>provisionCard(paymentInstrumentId, cardDisplayName, cardAddress)</code> without
+<li>Calling <code>provisionCard(paymentInstrumentId, cardDisplayName, cardholderAddress)</code> without
    a per-step OPC callback. The display name is a card label, not the cardholder's name.</li>
 <li>Handling <code>TamperError</code> from either operation, as described in
    <a href="#tamper-handling">Tamper handling</a>.</li>
@@ -4266,8 +4411,9 @@ reporting.</p>
 backgrounding the app does not cancel an in-flight Card Reveal request, but its late
 result is discarded instead of shown. Cancellation propagates rather than being shown as
 an error.</p>
-<p><code>MainViewModel</code> holds the repositories across rotation. <code>ResumedActivityProvider</code> keeps
-only a weak reference to the currently resumed Activity, updated from
+<p><code>MainViewModel</code> keeps both <a href="#reuse-the-state-holders">state holders</a> and their
+repositories across rotation.</p>
+<p><code>ResumedActivityProvider</code> keeps only a weak reference to the currently resumed Activity, updated from
 <code>MainActivity.onResume()</code> and cleared in <code>onPause()</code>. The SDKs resolve the host on demand
 rather than retaining the Activity that created the ViewModel.</p>
 <h2 id="build-and-run">Build and run<a class="headerlink" href="#build-and-run" title="Link to this section">&para;</a></h2>
@@ -4288,7 +4434,10 @@ Card Reveal does not need Google allowlisting.</p>
 onward, <code>provisioning-sdk</code> includes Google's Tap and Pay library, so you do not need to
 download or host that library separately.</p>
 <p>Run example checks with <code>./gradlew :example:testDebugUnitTest :example:lintDebug</code>.
-Never log or hardcode real tokens, activation data or API credentials. Review the
+These commands apply to the public example, which uses published SDK artifacts.
+When adapting the example, run your own app's build, unit tests and Android lint,
+using its module and variant names.</p>
+<p>Never log or hardcode real tokens, activation data or API credentials. Review the
 <a href="https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/security/security-guide/">Security Guide</a>
 before adapting the example to your banking app.</p>
 <h2 id="license">License<a class="headerlink" href="#license" title="Link to this section">&para;</a></h2>

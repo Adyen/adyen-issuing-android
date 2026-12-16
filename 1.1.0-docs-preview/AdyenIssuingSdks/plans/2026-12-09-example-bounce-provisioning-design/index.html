@@ -3690,10 +3690,15 @@ The manifest registers the provisioning action and default category.</p>
 Wallet launches clear sensitive display state and bring the user back to the
 single-card screen. Existing eligibility checks and user confirmation remain required.
 Both repository adapters forward the bounce flag to their respective SDK APIs.</p>
-<p>A successful bounce attempt requests Activity completion once resumed, returning
-to the caller. Cancellation and errors remain visible and retryable. Normal
-launches neither set the bounce flag nor finish after success. The launch intent
-is not authentication or authorization.</p>
+<p>A successful bounce attempt keeps the Activity open and shows the card as added.
+Do not finish the Activity or return a result to send the user back to Wallet.
+Cancellation and errors remain visible and retryable. Normal launches do not set
+the bounce flag and also stay in the app after success. The launch intent is not
+authentication or authorization.</p>
+<p>Save the launch source and pending card-screen request separately across rotation
+and process death. A redelivered intent restores metadata, not a new launch or a
+provisioning attempt. An unconsumed request still shows the card screen; a consumed
+request preserves a PIN screen opened later. New intents create a fresh request.</p>
 <p>Validate flag forwarding, launch changes, cancellation, failure, eligibility-only
 results and successful completion in unit tests. Build and lint the example and
 exercise initial and new intents on a physical device. Real Wallet provisioning

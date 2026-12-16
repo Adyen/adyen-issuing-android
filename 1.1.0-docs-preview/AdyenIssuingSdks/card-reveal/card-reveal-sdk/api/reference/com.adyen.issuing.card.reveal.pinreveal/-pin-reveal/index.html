@@ -3791,7 +3791,7 @@
 @<a href="../../com.adyen.issuing.card.reveal/-experimental-card-reveal-api/">ExperimentalCardRevealApi</a></p>
 <p>interface <a href="./">PinReveal</a> : <a href="https://docs.oracle.com/javase/8/docs/api/package-list/java/lang/AutoCloseable.html">AutoCloseable</a></p>
 <p>Provides methods to generate an encrypted key and to use the key to retrieve a card PIN.</p>
-<p>Implements <a href="https://kotlinlang.org/api/latest/jvm/stdlib/package-list/kotlin/-auto-closeable/index.html">AutoCloseable</a> to allow callers to destroy the AES session key once the reveal/decrypt operation is complete. Call <a href="./#-1117130810%2FFunctions%2F-1925914469">close</a> when the instance is no longer needed.</p>
+<p>Implements <a href="https://kotlinlang.org/api/latest/jvm/stdlib/package-list/kotlin/-auto-closeable/index.html">AutoCloseable</a> to allow callers to destroy the AES session key once the reveal/decrypt operation is complete. Call <a href="https://docs.oracle.com/javase/8/docs/api/java/lang/AutoCloseable.html#close--">close</a> when the instance is no longer needed.</p>
 <h4 id="samples">Samples<a class="headerlink" href="#samples" title="Link to this section">&para;</a></h4>
 <div class="language-kotlin highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kd">val</span><span class="w"> </span><span class="nv">publicKeyData</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">backend</span><span class="p">.</span><span class="na">fetchPublicKey</span><span class="p">(</span><span class="s">"pinReveal"</span><span class="p">).</span><span class="na">encodeToByteArray</span><span class="p">()</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">PinReveal</span><span class="p">.</span><span class="na">create</span><span class="p">().</span><span class="na">use</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">pinReveal</span><span class="w"> </span><span class="o">-&gt;</span>
@@ -3840,8 +3840,8 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="./#-1117130810%2FFunctions%2F-1925914469">close</a></td>
-<td>[Reveal SDK]<br>abstract fun <a href="./#-1117130810%2FFunctions%2F-1925914469">close</a>()</td>
+<td><a href="https://docs.oracle.com/javase/8/docs/api/java/lang/AutoCloseable.html#close--">close</a></td>
+<td>[Reveal SDK]<br>abstract fun <a href="https://docs.oracle.com/javase/8/docs/api/java/lang/AutoCloseable.html#close--">close</a>()</td>
 </tr>
 <tr>
 <td><a href="generate-encrypted-key/">generateEncryptedKey</a></td>
