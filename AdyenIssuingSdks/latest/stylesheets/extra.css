@@ -548,3 +548,9 @@
 [data-md-color-scheme="slate"] .md-typeset pre > code {
     background-color: var(--md-code-bg-color);
 }
+
+/* Centre Mermaid diagrams in the content column; Material left-aligns them. */
+.md-typeset .mermaid {
+    display: flex;
+    justify-content: center;
+}
