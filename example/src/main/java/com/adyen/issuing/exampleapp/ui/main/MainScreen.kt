@@ -93,10 +93,6 @@ fun MainScreen(
                 Spacer(Modifier.height(16.dp))
                 AdyenCardDisplay(lastFour = lastFour)
                 Spacer(Modifier.height(32.dp))
-                // Display the appropriate UI based on the card state.
-                // If the card is not added to the wallet, show the "Add to Google Wallet" button.
-                // If the card is already added, show a label indicating that.
-                // If the card is provisioning, show the button but disable it (or show a loading indicator).
                 when (card) {
                     CardState.NotAddedToWallet -> GoogleWalletButton(
                         enabled = !revealState.busy && !revealSessionInvalidated,

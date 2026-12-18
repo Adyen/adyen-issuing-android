@@ -29,10 +29,13 @@ interface ProvisioningRepository {
      *
      * @param cardDisplayName Card label shown in Wallet, not the cardholder's name.
      * @param cardAddress Optional cardholder address required by your provisioning flow.
+     * @param isBounceProvisioned True when Google Wallet started this flow (bounce provisioning).
+     * Passed unchanged to the SDK; it only applies when adding a card that is not yet in the wallet.
      */
     suspend fun provisionCard(
         paymentInstrumentId: String,
         cardDisplayName: String,
-        cardAddress: CardAddress? = null
+        cardAddress: CardAddress? = null,
+        isBounceProvisioned: Boolean = false
     ): CardState
 }

@@ -37,6 +37,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/**
+ * When adapting Card Reveal Sessions, preserve fresh-token callbacks and sensitive-array cleanup.
+ * Session acceptance is not final PIN-change completion, and tamper must block all local operations.
+ */
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalCardRevealApi::class)
 class CardRevealSessionsRepositoryTest {
     private val context = mockk<Context>()
@@ -58,6 +62,11 @@ class CardRevealSessionsRepositoryTest {
     @After
     fun tearDown() = unmockkAll()
 
+    /**
+     * Checks that the card session is created for the Test environment, the example's payment instrument and
+     * the app certificate bytes, and that every token request reaches the backend. Caching a token in the
+     * adapter could hand the SDK an expired credential.
+     */
     @Test
     fun `creation uses Test scoped IDs DER bytes and a fresh token provider`() = runTest {
         coEvery { session.revealPin(any()) } returns RevealPinResult.Failure.SessionTokenRetrievalFailed(null)
@@ -71,6 +80,10 @@ class CardRevealSessionsRepositoryTest {
         coVerify(exactly = 2) { backend.fetchToken(setOf("PI-example")) }
     }
 
+    /**
+     * Checks that provisioning and Card Reveal each fetch their own tokens from the shared backend. Sharing one
+     * cached token between the two sessions could give a feature an expired token.
+     */
     @Test
     fun `provisioning and card reveal share the backend but fetch tokens independently`() = runTest {
         mockkObject(ProvisioningSession.Companion)
@@ -99,6 +112,10 @@ class CardRevealSessionsRepositoryTest {
         coVerify(exactly = 4) { backend.fetchToken(setOf("PI-example")) }
     }
 
+    /**
+     * Checks that revealed card details and PINs are copied into the example's results and the SDK's arrays are
+     * then cleared. Only one copy of the sensitive data should stay in memory, owned by the UI.
+     */
     @Test
     fun `reveal results are copied and original SDK arrays are wiped`() = runTest {
         val card = RevealCardDetailsResult.Success("12345678".toCharArray(), "123".toCharArray(), "03", "2030")
@@ -116,6 +133,11 @@ class CardRevealSessionsRepositoryTest {
         revealedPin.close()
     }
 
+    /**
+     * Checks that a successful Sessions PIN change is reported as accepted and that the PIN input is cleared,
+     * including on cancellation. The SDK result means the request was accepted, so the app does not claim the
+     * change has completed.
+     */
     @Test
     fun `PIN success means accepted and every exit clears the input`() = runTest {
         coEvery { session.changePin(any(), any()) } returns ChangePinResult.Success
@@ -132,6 +154,11 @@ class CardRevealSessionsRepositoryTest {
         assertArrayEquals(CharArray(4), cancelledPin)
     }
 
+    /**
+     * Checks that a tamper result from any operation invalidates the session, attempts backend revocation and
+     * blocks later operations, even when revocation fails. A failed revocation does not make the session safe
+     * to use again.
+     */
     @Test
     fun `all operations invalidate on tamper and remain blocked when revocation fails`() = runTest {
         coEvery { session.revealCardDetails(any()) } returns RevealCardDetailsResult.Failure.TamperError(1234)
@@ -152,6 +179,11 @@ class CardRevealSessionsRepositoryTest {
         coVerify(exactly = 3) { backend.invalidateSession() }
     }
 
+    /**
+     * Checks that the session is blocked as soon as tamper is detected and that backend revocation continues if
+     * the screen cancels its request. Leaving the screen must not leave the session usable in the app or on the
+     * server.
+     */
     @Test
     fun `revocation continues after cancellation and blocks operations immediately`() = runTest {
         val revoked = CompletableDeferred<Unit>()
@@ -167,6 +199,11 @@ class CardRevealSessionsRepositoryTest {
         coVerify(exactly = 1) { backend.invalidateSession() }
     }
 
+    /**
+     * Checks that a failed session creation returns an error, clears the PIN input and lets a later request
+     * create the session. A temporary failure should not need an app restart, and the PIN must be cleared even
+     * when nothing was sent.
+     */
     @Test
     fun `failed creation permits retry and clears a PIN even without a session`() = runTest {
         every { CardSession.create(any(), any(), any()) } returns

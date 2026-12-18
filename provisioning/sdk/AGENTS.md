@@ -96,6 +96,68 @@ when (result) {
 
 `provision()` is a `suspend` function and presents Google's native "Add to Wallet" UI. Call it from `lifecycleScope.launch { }`.
 
+## Bounce provisioning (1.1.0+)
+
+Bounce provisioning starts in Google Wallet, which opens the integrator's app to add a card. The app owns the receiving Activity, authentication, card selection and navigation; the SDK only forwards the attempt's `isBounceProvisioned` flag. This is not app-to-app verification of an existing token. Use the [public bounce provisioning guide](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/bounce-provisioning/) as the integration reference.
+
+### Allowlisting and manifest
+
+- Start with a working in-app provisioning integration using SDK version `1.1.0` or later.
+- Obtain **UPP Push Provisioning API allowlisting** for every package name and SHA-256 signing certificate used by the build. Legacy Tap and Pay allowlisting does not carry over to UPP.
+- Then obtain **separate bounce provisioning allowlisting** in the same environment, supplying the package name(s) and Google Pay Merchant ID. Bounce allowlisting does not require signing certificate fingerprints. The manifest alone does not make the app appear in Google Wallet. See [Google Push Provisioning API Access](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/google-push-provisioning-access/) for the request forms and production Issuer Console.
+- Declare the filter on the app's exported Activity that shows eligible cards, not on the SDK's internal `ProvisioningActivity`:
+
+```xml
+<activity
+    android:name=".CardsActivity"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="com.google.android.gms.tapandpay.issuer.ACTION_INITIATE_PROVISIONING" />
+        <category android:name="android.intent.category.DEFAULT" />
+    </intent-filter>
+</activity>
+```
+
+The `DEFAULT` category is required for Google Wallet to offer the app.
+
+### Launch handling and cardholder UX
+
+- Compare `intent.action` with `com.google.android.gms.tapandpay.issuer.ACTION_INITIATE_PROVISIONING`. Handle a new launch in `onCreate` and a running Activity in `onNewIntent`; call `setIntent(intent)` for the latter. Do not treat Activity recreation as a new launch.
+- Keep launch-source state separate from the one-shot request to show cards. Preserve both across rotation and process death, for example with a `ViewModel` backed by `SavedStateHandle`. Consume the navigation request only after showing the cards while the host is resumed. Restore metadata, not a provisioning operation; re-check eligibility after process death.
+- Authenticate the cardholder as usual. The action selects a flow, not a trusted caller or authenticated user. Never use intent extras as card data or payment instrument IDs; identify cards from the authenticated session and authorize them on the backend.
+- After any required sign-in, go straight to eligible cards with their "Add to Google Wallet" buttons. A single card may open directly. Do not add intervening navigation, promotions, pop-ups or overlays. Close PIN screens and clear revealed details.
+- If sign-in uses another Activity, retain the pending Wallet launch in shared flow state until authentication completes. Activity-scoped ViewModels are not automatically shared.
+- Check `canProvision()` before enabling the button and wait for the cardholder's tap. Never start provisioning automatically. Show already-added cards as added, explain when no cards are eligible, and handle eligibility failures using the existing result guidance.
+- Keep the source `true` for retries and card selection within the same bounce flow. Clear it on a normal launch, leaving the card flow, abandoning sign-in or signing out. Do not clear it merely because an attempt failed or was cancelled.
+
+### Provisioning call and result
+
+Capture the launch source in the button's tap handler, before starting a coroutine. `viewModel.launchedFromWallet` below is application-owned flow state, not an SDK property:
+
+```kotlin
+val launchedFromWallet = viewModel.launchedFromWallet
+lifecycleScope.launch {
+    val result = cardProvisioning.provision(
+        cardDisplayName = "Adyen Business Card",
+        opcProvider = opcProvider,
+        isBounceProvisioned = launchedFromWallet,
+    )
+    // Handle the result on the card screen.
+}
+```
+
+Use `true` only for Wallet-started attempts and `false` for in-app attempts. A new launch or flow exit during the suspend call must not change the captured value. `cardAddress: CardAddress? = null` and the `OpcProvider` contract, including its 20-second budget and single-use `sdkOutput`, remain unchanged.
+
+The flag applies only to a new token; resuming an existing inactive token ignores it. The overload without the flag behaves as `false`. Keep the app open after success and show the card as added; `AlreadyProvisioned` also means added. On `Canceled`, remain on the card screen for retry. Handle other failures normally, fixing configuration or allowlisting errors before retrying. Do not call `finish()` or return a banking-app activation result to send the cardholder back to Wallet: Google's provisioning screens already confirm success and return control to the app.
+
+### Validate your client app
+
+- Integrate the published `provisioning-sdk` dependency and call its public API. Do not modify SDK internals or run SDK-repository tasks in your client project.
+- Test your app's launch-state and button-handling code with a fake or mock `CardProvisioning`. Verify that Wallet-started attempts pass `true`, normal launches and new card flows pass `false`, retries retain their source, and a new launch cannot change an in-flight attempt's flag. Cover eligibility, optional addresses, result handling and the existing `OpcProvider` timeout/error behavior.
+- Run your app module's build, unit tests and lint from your client project root, for example `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. Replace `:app` and `Debug` with your module and variant names; the public example uses `:example`. These checks validate client code, not Google Wallet behavior.
+- Validate launch handling on a physical device with `adb shell am start -a com.google.android.gms.tapandpay.issuer.ACTION_INITIATE_PROVISIONING -c android.intent.category.DEFAULT -p your.application.id`; add `-f 0x20000000` to exercise `onNewIntent` when the Activity is on top. Check PIN-screen cleanup, rotation, process restore, normal launches, flow exits, retries and an unchanged in-flight flag.
+- `adb` navigation checks and mocked tests do not validate Google allowlisting or provisioning. Before release, test an allowlisted release build starting in Google Wallet, including success, cancellation, failures and inactive-token resumption. Follow Google's bounce testing exit criteria linked from the public guide.
+
 ## Key types
 
 | Type | Package | Purpose |

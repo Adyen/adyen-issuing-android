@@ -37,15 +37,18 @@ These protections are in place to safeguard user data and prevent malicious inte
 
 When integrating the Adyen Issuing Android SDKs into your banking application, it is essential to ensure that your client application is highly secure as it handles sensitive user data and performs critical operations. Please review the following sections in our [Security Guide](SECURITY.md) to ensure your integration meets modern security best practices:
 
-- [1. Prevent Screenshots and Screen Recording](SECURITY.md#1-prevent-screenshots-and-screen-recording)
-- [2. Prevent Tapjacking and Overlay Attacks](SECURITY.md#2-prevent-tapjacking-and-overlay-attacks)
-- [3. Restrict Backup of Sensitive Data](SECURITY.md#3-restrict-backup-of-sensitive-data)
-- [4. Verify Release Builds Are Not Debuggable](SECURITY.md#4-verify-release-builds-are-not-debuggable)
-- [5. Protect Exported Components](SECURITY.md#5-protect-exported-components)
-- [6. Secure WebViews](SECURITY.md#6-secure-webviews)
-- [7. Handle Sensitive Data in Memory Carefully](SECURITY.md#7-handle-sensitive-data-in-memory-carefully)
-- [8. ProGuard and R8 Configuration](SECURITY.md#8-proguard-and-r8-configuration)
-- [9. Respond to Tamper Signals](SECURITY.md#9-respond-to-tamper-signals)
+- [1. Require User Authentication](SECURITY.md#1-require-user-authentication)
+- [2. Prevent Screenshots and Screen Recording](SECURITY.md#2-prevent-screenshots-and-screen-recording)
+- [3. Store Credentials Securely](SECURITY.md#3-store-credentials-securely)
+- [4. Restrict Backup of Sensitive Data](SECURITY.md#4-restrict-backup-of-sensitive-data)
+- [5. Handle Sensitive Data in Memory Carefully](SECURITY.md#5-handle-sensitive-data-in-memory-carefully)
+- [6. Use Secure Networking](SECURITY.md#6-use-secure-networking)
+- [7. Respond to Tamper Signals](SECURITY.md#7-respond-to-tamper-signals)
+- [8. Prevent Tapjacking and Overlay Attacks](SECURITY.md#8-prevent-tapjacking-and-overlay-attacks)
+- [9. Verify Release Builds Are Not Debuggable](SECURITY.md#9-verify-release-builds-are-not-debuggable)
+- [10. Protect Exported Components](SECURITY.md#10-protect-exported-components)
+- [11. Secure WebViews](SECURITY.md#11-secure-webviews)
+- [12. ProGuard and R8 Configuration](SECURITY.md#12-proguard-and-r8-configuration)
 
 ## License
 

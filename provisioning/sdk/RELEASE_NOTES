@@ -1,7 +1,2 @@
-## Breaking
-* `AdyenExperimentalApi` has been removed. `CardProvisioning` is now stable and no longer requires an opt-in. Delete every `@OptIn(AdyenExperimentalApi::class)` and `@file:OptIn(AdyenExperimentalApi::class)`, and their imports. Otherwise, your build fails with an unresolved reference.
-* `CardProvisioning.provision` now accepts `cardAddress: CardAddress? = null`. Omit it to send no address to Google Wallet. Existing Kotlin calls supplying an address still compile, but custom implementations must update their override to nullable `CardAddress?`.
-* `CardAddress` adds optional `cardholderName` and masks personal data in `toString()`. The added constructor parameter and generated `copy` signature are binary changes; recompile integrations.
-
-## Fixed
-* Google Wallet receives the supplied `cardholderName`, never the card display label. Missing address fields remain unset; no `UserAddress` is sent when the address is omitted or null.
+## Features
+* Google Wallet bounce provisioning through a new `provision` overload with `isBounceProvisioned`. Pass `true` when Google Wallet opens your app to add a card. Existing overloads continue to use `false`; resuming an inactive token ignores the flag. Bounce provisioning needs its own Google allowlisting for your package name. See [Bounce Provisioning](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/1.1.0/network-token-provisioning/bounce-provisioning/) for allowlisting and launch handling.

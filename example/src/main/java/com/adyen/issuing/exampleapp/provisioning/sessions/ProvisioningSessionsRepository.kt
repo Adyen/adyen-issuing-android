@@ -89,7 +89,8 @@ class ProvisioningSessionsRepository(
     override suspend fun provisionCard(
         paymentInstrumentId: String,
         cardDisplayName: String,
-        cardAddress: CardAddress?
+        cardAddress: CardAddress?,
+        isBounceProvisioned: Boolean
     ): CardState {
         if (isSessionInvalidated) return CardState.SessionInvalidated
         val session = cardProvisioningSession
@@ -100,6 +101,7 @@ class ProvisioningSessionsRepository(
             session.provisionCard(
                 paymentInstrumentId = paymentInstrumentId,
                 cardDisplayName = cardDisplayName,
+                isBounceProvisioned = isBounceProvisioned,
                 cardholderAddress = cardAddress?.let {
                     CardholderAddress(
                         addressLine1 = it.addressLine1,

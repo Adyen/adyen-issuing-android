@@ -22,6 +22,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * Demonstrates sensitive UI-state ownership. When adapting the screen, clear arrays and PIN entry
+ * on hide/pause, reject stale responses and keep invalidation effective across integration choices.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CardRevealStateHolderTest {
     private val sdk = mockk<CardRevealRepository>()
@@ -34,6 +38,10 @@ class CardRevealStateHolderTest {
         }
     }
 
+    /**
+     * Checks that hiding clears revealed card details, zeroes their arrays and clears PIN entry. Sensitive
+     * values must leave memory when they leave the screen.
+     */
     @Test
     fun `hide clears revealed arrays and PIN entry`() = runTest {
         val result = RevealResult.CardDetails("12345678".toCharArray(), "123".toCharArray(), "03", "2030")
@@ -49,6 +57,11 @@ class CardRevealStateHolderTest {
         assertArrayEquals(CharArray(3), result.cvc)
     }
 
+    /**
+     * Checks that a reveal response arriving after the screen paused is wiped instead of shown, and that a
+     * second tap is ignored while the first request runs. Data requested before the user left must not appear
+     * when they return.
+     */
     @Test
     fun `late reveal after pause and resume is wiped and duplicate taps remain blocked`() = runTest {
         val response = CompletableDeferred<RevealResult>()
@@ -68,6 +81,11 @@ class CardRevealStateHolderTest {
         coVerify(exactly = 1) { sessions.revealPin(any()) }
     }
 
+    /**
+     * Checks that PIN entry keeps only four digits, clears as soon as it is submitted, ignores a second
+     * submission and zeroes the submitted PIN when the request finishes. The PIN must not stay in memory longer
+     * than the request needs it.
+     */
     @Test
     fun `PIN entry accepts only four digits and clears on submission and completion`() = runTest {
         var submitted: CharArray? = null
@@ -92,6 +110,10 @@ class CardRevealStateHolderTest {
         coVerify(exactly = 1) { sdk.changePin(any(), any()) }
     }
 
+    /**
+     * Checks that delete removes the last digit and that pausing clears the entry and ignores input until
+     * resume. PIN digits must not survive the app going to the background.
+     */
     @Test
     fun `delete and background clear PIN without saving it`() = runTest {
         val holder = holder()
@@ -104,6 +126,10 @@ class CardRevealStateHolderTest {
         assertEquals(0, holder.state.value.pinLength)
     }
 
+    /**
+     * Checks that a failed PIN change shows a neutral message and still zeroes the submitted PIN. Error paths
+     * need the same cleanup as success, and backend details must not reach the screen.
+     */
     @Test
     fun `exceptions expose only neutral text and wipe submitted PIN`() = runTest {
         var submitted: CharArray? = null
@@ -120,6 +146,10 @@ class CardRevealStateHolderTest {
         assertTrue(!message.contains("secret"))
     }
 
+    /**
+     * Checks that after the Sessions integration is invalidated, neither integration can reveal data and PIN
+     * entry is ignored. Switching the example's integration selector must not get around a tamper result.
+     */
     @Test
     fun `invalidated session cannot be bypassed with the SDK`() = runTest {
         val holder = holder()
@@ -133,6 +163,10 @@ class CardRevealStateHolderTest {
         assertEquals(0, holder.state.value.pinLength)
     }
 
+    /**
+     * Checks that a timed-out reveal clears the busy state and that the next reveal works. A timeout must not
+     * leave the screen stuck in progress.
+     */
     @Test
     fun `backend timeout clears progress and permits another reveal`() = runTest {
         coEvery { sessions.revealPin(any()) } coAnswers {

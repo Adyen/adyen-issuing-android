@@ -36,6 +36,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/**
+ * Demonstrates the Sessions adapter's integration safeguards. When adapting it, keep fresh-token
+ * retrieval, instrument scoping and fail-closed invalidation; UI mappings are example-specific.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProvisioningSessionsRepositoryTest {
     private val context = mockk<Context>()
@@ -64,6 +68,27 @@ class ProvisioningSessionsRepositoryTest {
         unmockkAll()
     }
 
+    /**
+     * Checks that the Sessions adapter passes the bounce flag to the SDK when no address is given. If the
+     * adapter dropped the flag, a Wallet-started attempt would be treated as a normal one.
+     */
+    @Test
+    fun `bounce flag is forwarded with the optional address`() = runTest {
+        repository.getCardState("PI-example")
+        coEvery { session.provisionCard("PI-example", "Business Card", null, true) } returns
+            ProvisionResult.Success("example-token-id")
+        assertEquals(
+            CardState.AddedToWallet,
+            repository.provisionCard("PI-example", "Business Card", null, true)
+        )
+        coVerify(exactly = 1) { session.provisionCard("PI-example", "Business Card", null, true) }
+    }
+
+    /**
+     * Checks that the session is created with the example's certificate, payment instrument and environment,
+     * and that every token request reaches the backend. The SDK asks for a token whenever it needs one, so
+     * caching a token in the adapter could hand it an expired credential.
+     */
     @Test
     fun `creation uses current configuration and retrieves a fresh wrapped token each time`() = runTest {
         coEvery { backend.fetchToken(setOf("PI-example")) } returnsMany listOf("first", "second")
@@ -77,6 +102,10 @@ class ProvisioningSessionsRepositoryTest {
         coVerify(exactly = 2) { backend.fetchToken(setOf("PI-example")) }
     }
 
+    /**
+     * Checks how eligibility results map to the card states the screen shows. The Add to Google Wallet button
+     * should appear only when the card can actually be added.
+     */
     @Test
     fun `provisioned and unsupported states map to the matching UI state`() = runTest {
         coEvery { session.provisioningState("PI-example") } returns ProvisioningState.Provisioned
@@ -85,6 +114,10 @@ class ProvisioningSessionsRepositoryTest {
         assertEquals(CardState.NotSupported, repository.getCardState("PI-example"))
     }
 
+    /**
+     * Checks that backend error details are replaced by a neutral message. Raw backend text can reveal internal
+     * details and is not meant for cardholders.
+     */
     @Test
     fun `backend error text is not shown to the user`() = runTest {
         coEvery { session.provisioningState("PI-example") } returns
@@ -94,6 +127,10 @@ class ProvisioningSessionsRepositoryTest {
         assertTrue(!(state as CardState.Error).message.orEmpty().contains("private backend detail"))
     }
 
+    /**
+     * Checks that a failed session refresh leaves no usable session behind. Falling back to an older session
+     * would run provisioning with stale configuration or credentials.
+     */
     @Test
     fun `failed creation discards the previous session`() = runTest {
         repository.getCardState("PI-example")
@@ -101,21 +138,29 @@ class ProvisioningSessionsRepositoryTest {
             ProvisioningSessionCreateResult.Failure.ApplicationCertificateError
         assertTrue(repository.getCardState("PI-example") is CardState.Error)
         assertTrue(repository.provisionCard("PI-example", "Business Card", address) is CardState.Error)
-        coVerify(exactly = 0) { session.provisionCard(any(), any(), any()) }
+        coVerify(exactly = 0) { session.provisionCard(any(), any(), any(), any()) }
     }
 
+    /**
+     * Checks that provisioning is refused before an eligibility check, or for a card other than the one
+     * checked. This keeps the adapter tied to the card it set up; your backend must still authorize the card.
+     */
     @Test
     fun `provisioning requires the same initialized payment instrument`() = runTest {
         assertTrue(repository.provisionCard("PI-example", "Business Card", address) is CardState.Error)
         repository.getCardState("PI-example")
         assertTrue(repository.provisionCard("other", "Business Card", address) is CardState.Error)
-        coVerify(exactly = 0) { session.provisionCard(any(), any(), any()) }
+        coVerify(exactly = 0) { session.provisionCard(any(), any(), any(), any()) }
     }
 
+    /**
+     * Checks how provisioning results map to card states. A card that is already provisioned counts as added,
+     * and cancellation shows the Add button again so the user can retry.
+     */
     @Test
     fun `provision success already provisioned and cancellation use current result types`() = runTest {
         repository.getCardState("PI-example")
-        coEvery { session.provisionCard("PI-example", "Business Card", CardholderAddress()) } returnsMany listOf(
+        coEvery { session.provisionCard("PI-example", "Business Card", CardholderAddress(), false) } returnsMany listOf(
             ProvisionResult.Success("example-token-id"),
             ProvisionResult.Failure.AlreadyProvisioned,
             ProvisionResult.Failure.ProvisioningCancelled
@@ -125,6 +170,10 @@ class ProvisioningSessionsRepositoryTest {
         assertEquals(CardState.NotAddedToWallet, repository.provisionCard("PI-example", "Business Card", address))
     }
 
+    /**
+     * Checks that a tamper result during the eligibility check revokes the backend session once and blocks
+     * every later call. A session flagged by tamper detection must not be used again.
+     */
     @Test
     fun `state tamper failure revokes backend session and prevents reuse`() = runTest {
         coEvery { session.provisioningState("PI-example") } returns ProvisioningState.CannotProvision.TamperError(1234)
@@ -133,9 +182,13 @@ class ProvisioningSessionsRepositoryTest {
         assertEquals(CardState.SessionInvalidated, repository.provisionCard("PI-example", "Business Card", address))
         coVerify(exactly = 1) { backend.invalidateSession() }
         coVerify(exactly = 1) { session.provisioningState(any()) }
-        coVerify(exactly = 0) { session.provisionCard(any(), any(), any()) }
+        coVerify(exactly = 0) { session.provisionCard(any(), any(), any(), any()) }
     }
 
+    /**
+     * Checks that the session is marked invalid as soon as tamper is detected, while backend revocation is
+     * still running. The app must block further use without waiting for a network call.
+     */
     @Test
     fun `tamper failure reports invalidation before backend revocation completes`() = runTest {
         val revocation = CompletableDeferred<Unit>()
@@ -150,6 +203,10 @@ class ProvisioningSessionsRepositoryTest {
         assertEquals(CardState.SessionInvalidated, state.await())
     }
 
+    /**
+     * Checks that backend revocation continues when the screen cancels its request. Leaving the screen must not
+     * leave a tampered session active on the server.
+     */
     @Test
     fun `tamper revocation survives cancellation of the UI request`() = runTest {
         val revocation = CompletableDeferred<Unit>()
@@ -175,16 +232,24 @@ class ProvisioningSessionsRepositoryTest {
         coVerify(exactly = 1) { backend.invalidateSession() }
     }
 
+    /**
+     * Checks that the session stays blocked when backend revocation fails, for example while offline. A failed
+     * revocation does not make the session safe to use again.
+     */
     @Test
     fun `provision tamper failure remains blocked when backend revocation fails`() = runTest {
         repository.getCardState("PI-example")
-        coEvery { session.provisionCard(any(), any(), any()) } returns ProvisionResult.Failure.TamperError(1234)
+        coEvery { session.provisionCard(any(), any(), any(), any()) } returns ProvisionResult.Failure.TamperError(1234)
         coEvery { backend.invalidateSession() } throws IllegalStateException("offline")
         assertEquals(CardState.SessionInvalidated, repository.provisionCard("PI-example", "Business Card", address))
         assertEquals(CardState.SessionInvalidated, repository.getCardState("PI-example"))
         coVerify(exactly = 1) { backend.invalidateSession() }
     }
 
+    /**
+     * Checks that coroutine cancellation is rethrown instead of being reported as an error. Cancellation means
+     * the caller stopped waiting, for example because the screen closed, so no failure should be shown.
+     */
     @Test
     fun `coroutine cancellation propagates`() = runTest {
         val cancellation = CancellationException("cancelled")

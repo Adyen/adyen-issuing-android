@@ -27,6 +27,15 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--
+              ~ Google Wallet bounce provisioning. Wallet only offers this app as an option to add
+              ~ a card when the DEFAULT category is present. Your app also needs Google's bounce
+              ~ provisioning registration; this filter alone does not enable the flow.
+              -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.tapandpay.issuer.ACTION_INITIATE_PROVISIONING" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
     </application>
 

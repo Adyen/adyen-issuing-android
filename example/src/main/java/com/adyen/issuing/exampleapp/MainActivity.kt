@@ -8,6 +8,7 @@
 
 package com.adyen.issuing.exampleapp
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -17,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,14 +35,13 @@ import com.adyen.issuing.exampleapp.ui.theme.ExampleAppTheme
 /**
  * Connects the card UI to the retained ViewModel and the current Activity lifecycle.
  *
- * When adapting this to your own screen, keep the resumed-host callbacks and sensitive-state
- * cleanup: pausing clears revealed data and PIN entry, including during rotation. `FLAG_SECURE`
- * blocks platform screenshots and non-secure displays; it does not replace backend authorization
- * or protect against a compromised device.
+ * Keep the resume/pause forwarding when adapting this: pausing clears revealed data and PIN entry,
+ * including during rotation, and provisioning resolves the resumed Activity on demand. Only the
+ * navigation destination is saved; never save PAN, CVC, PINs or session tokens.
  *
- * Only the navigation destination is saved. Never put PAN, CVC, PINs or session tokens in
- * saved instance state, navigation arguments, analytics or crash reports. Leaving PIN entry
- * clears its digits; submitting returns to the main screen without hiding the operation's outcome.
+ * Google Wallet starts this Activity with [ACTION_INITIATE_PROVISIONING] for bounce provisioning.
+ * The action selects the flow but does not authenticate the user. See the
+ * [bounce provisioning guide](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/latest/network-token-provisioning/bounce-provisioning/).
  */
 class MainActivity : ComponentActivity() {
 
@@ -60,13 +61,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val isWalletLaunch = intent?.action == ACTION_INITIATE_PROVISIONING
+        // Recreation redelivers the intent. Saved flow metadata retains pending navigation without
+        // replaying a consumed Wallet request and closing a restored PIN screen.
+        if (savedInstanceState == null) {
+            viewModel.onLaunch(isWalletLaunch)
+        } else {
+            viewModel.onRecreated(isWalletLaunch)
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            val cardState by viewModel.cardState.collectAsState()
+            val cardState by viewModel.provisioning.state.collectAsState()
             val integrationVariant by viewModel.integrationVariant.collectAsState()
             val revealState by viewModel.cardReveal.state.collectAsState()
             // Only the destination is saved. PIN digits are never saved and are cleared on pause.
             var showChangePin by rememberSaveable { mutableStateOf(false) }
+            // Each Wallet launch shows the card screen once, so recreation keeps a restored PIN screen open.
+            val showCardScreenRequested by viewModel.showCardScreenRequested.collectAsState()
+            LaunchedEffect(showCardScreenRequested) {
+                if (showCardScreenRequested) {
+                    showChangePin = false
+                    viewModel.onCardScreenShown()
+                }
+            }
             val closeChangePin = {
                 viewModel.cardReveal.hide()
                 showChangePin = false
@@ -115,5 +132,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Handles a launch delivered to the running Activity, for example when Google Wallet starts bounce
+     * provisioning while the app is already open. Update the stored intent so later reads see this launch.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.onLaunch(intent.action == ACTION_INITIATE_PROVISIONING)
+    }
+
+    private companion object {
+        /** Intent action Google Wallet uses to start bounce provisioning in the issuer app. */
+        const val ACTION_INITIATE_PROVISIONING =
+            "com.google.android.gms.tapandpay.issuer.ACTION_INITIATE_PROVISIONING"
     }
 }

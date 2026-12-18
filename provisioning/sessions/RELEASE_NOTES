@@ -1,7 +1,2 @@
-## Breaking
-* `AdyenExperimentalApi` has been removed through `provisioning-sdk` `1.0.0`. `ProvisioningSession` and `ProvisioningSessionCreateResult` are now stable and no longer require an opt-in. Delete every `@OptIn(AdyenExperimentalApi::class)` and `@file:OptIn(AdyenExperimentalApi::class)`, and their imports. Otherwise, your build fails with an unresolved reference.
-* `ProvisioningSession.provisionCard` replaces `cardAddress: CardAddress` with `cardholderAddress: CardholderAddress? = null`. Use the Sessions-owned `com.adyen.issuing.mobile.provisioning.sessions.CardholderAddress` data class, or omit the argument when no address is available. It includes optional `cardholderName` and masks personal data in `toString()`. Update custom implementations and recompile integrations; previously compiled callers are not binary compatible.
-
-## Fixed
-* Sessions-only apps can compile `provisionCard` without a direct `provisioning-sdk` dependency. The SDK remains a runtime-only implementation dependency.
-* Address mapping preserves only supplied fields, including the actual cardholder name. No address is sent when omitted or null, and the card label is never used as the person's name.
+## Features
+* Google Wallet bounce provisioning through a new `provisionCard` overload with `isBounceProvisioned`. Pass `true` when Google Wallet opens your app to add a card. Existing overloads continue to use `false`; resuming an inactive token ignores the flag. Bounce provisioning needs its own Google allowlisting for your package name. See [Bounce Provisioning](https://adyen.github.io/adyen-issuing-android/AdyenIssuingSdks/1.1.0/network-token-provisioning/bounce-provisioning/) for allowlisting and launch handling.

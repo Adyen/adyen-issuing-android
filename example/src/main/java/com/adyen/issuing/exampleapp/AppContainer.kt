@@ -12,6 +12,9 @@ import java.security.cert.CertificateFactory
 /**
  * Starting point for adapting the example to your banking app.
  *
+ * Start with [sessionsBackend] for new integrations. The direct-SDK backends are included
+ * for comparison; keep only the integration your app uses.
+ *
  * Replace the fake backends with authenticated calls to your own backend, and obtain
  * [paymentInstrumentId] for the signed-in user's card. Your backend must authorize access to
  * that instrument; an ID supplied by the app is not proof of ownership. Keep Adyen API keys

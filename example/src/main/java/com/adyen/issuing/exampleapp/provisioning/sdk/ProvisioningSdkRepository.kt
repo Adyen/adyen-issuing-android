@@ -39,7 +39,6 @@ class ProvisioningSdkRepository(private val sdkBackend: SdkBackend, private val 
         return try {
             sdkBackend.requestCardActivation(paymentInstrumentId).let { cardActivationResult ->
                 when (cardActivationResult) {
-                    // Use the activation data to initialize the provisioning SDK.
                     is CardActivationResult.Active -> CardProvisioning.create(
                         cardActivationResult.sdkInput,
                         activityProvider
@@ -69,19 +68,14 @@ class ProvisioningSdkRepository(private val sdkBackend: SdkBackend, private val 
 
     private suspend fun getCardStateFromProvisioningSdk(): CardState = cardProvisioning?.canProvision()?.let {
         when (it) {
-            // Card can be provisioned.
             is CanProvisionResult.CanBeProvisioned -> CardState.NotAddedToWallet
-            // Card has already been added to the wallet.
             is CanProvisionResult.CannotBeProvisioned.AlreadyExistsInWallet -> CardState.AddedToWallet
-            // The Google Tap and Pay API returned an error.
             is CanProvisionResult.CannotBeProvisioned.ApiError -> CardState.Error(
                 message = "A Google Tap and Pay API error occurred, Error Code: ${it.statusCode}"
             )
-            // The operation failed with an exception.
             is CanProvisionResult.CannotBeProvisioned.Error -> CardState.Error(
                 message = "Could not check provisioning eligibility"
             )
-            // Something unexpected happened!
             is CanProvisionResult.CannotBeProvisioned.UnknownFailure -> CardState.Error(
                 message = "Unknown failure"
             )
@@ -100,7 +94,8 @@ class ProvisioningSdkRepository(private val sdkBackend: SdkBackend, private val 
     override suspend fun provisionCard(
         paymentInstrumentId: String,
         cardDisplayName: String,
-        cardAddress: CardAddress?
+        cardAddress: CardAddress?,
+        isBounceProvisioned: Boolean
     ): CardState {
         val provisioning = cardProvisioning
             ?: return CardState.Error("Must call getCardState before provisionCard")
@@ -110,17 +105,9 @@ class ProvisioningSdkRepository(private val sdkBackend: SdkBackend, private val 
                 provisioning.provision(
                     cardDisplayName = cardDisplayName,
                     cardAddress = cardAddress,
+                    isBounceProvisioned = isBounceProvisioned,
                     opcProvider = { paymentInstrumentId, sdkOutput ->
-                        // This lambda is called by the SDK when it needs the Opaque Payment Card (OPC) data.
-                        // You should make a network request to your backend here to fetch the OPC data.
-                        // The backend will need the `sdkOutput` string to generate the OPC.
-                        //
-                        // If the request fails, you should throw an exception to propagate the error.
-                        // The SDK will catch the exception and return a failure result.
-                        // Return within 20 seconds. Do not retry this single-use sdkOutput.
-
-                        // For this example app, we just return a dummy value since we don't have a real backend.
-                        // In a real app, you would return the OPC string here.
+                        // Throw on failure; return within 20 seconds and never retry the single-use sdkOutput.
                         val opcResponse =
                             sdkBackend.requestOpaquePaymentCardData(paymentInstrumentId, sdkOutput)
                         opcResponse.sdkInput
